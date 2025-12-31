@@ -75,14 +75,6 @@ export interface DailyPrompt {
   date: string; // YYYY-MM-DD
 }
 
-export interface Referral {
-  id: string;
-  referredEmail: string;
-  status: "pending" | "completed";
-  createdAt: number;
-  completedAt?: number;
-}
-
 interface StreakState {
   // Streak data
   currentStreak: number;
@@ -103,11 +95,6 @@ interface StreakState {
   notificationTime: string; // HH:MM format
   lastNotificationDate: string | null;
 
-  // Referrals
-  referralCode: string;
-  referrals: Referral[];
-  freeMonthsEarned: number;
-
   // Streak freeze (Pro feature)
   streakFreezeAvailable: boolean;
   lastStreakFreezeUsed: string | null;
@@ -125,9 +112,6 @@ interface StreakState {
   markMilestoneSeen: (days: number) => void;
   setNotificationEnabled: (enabled: boolean) => void;
   setNotificationTime: (time: string) => void;
-  generateReferralCode: () => string;
-  addReferral: (email: string) => void;
-  completeReferral: (referralId: string) => void;
   getNextMilestone: () => typeof MILESTONES[0] | null;
 }
 
@@ -144,16 +128,6 @@ const getYesterdayDate = () => {
   return now.toISOString().split("T")[0];
 };
 
-// Generate a unique referral code
-const generateCode = () => {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "BRAIN";
-  for (let i = 0; i < 5; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return code;
-};
-
 export const useStreakStore = create<StreakState>()(
   persist(
     (set, get) => ({
@@ -168,9 +142,6 @@ export const useStreakStore = create<StreakState>()(
       notificationEnabled: false,
       notificationTime: "09:00",
       lastNotificationDate: null,
-      referralCode: "",
-      referrals: [],
-      freeMonthsEarned: 0,
       streakFreezeAvailable: false,
       lastStreakFreezeUsed: null,
 
@@ -332,39 +303,6 @@ export const useStreakStore = create<StreakState>()(
 
       setNotificationTime: (time) => {
         set({ notificationTime: time });
-      },
-
-      generateReferralCode: () => {
-        const { referralCode } = get();
-        if (referralCode) return referralCode;
-
-        const newCode = generateCode();
-        set({ referralCode: newCode });
-        return newCode;
-      },
-
-      addReferral: (email) => {
-        const referral: Referral = {
-          id: `ref_${Date.now()}`,
-          referredEmail: email,
-          status: "pending",
-          createdAt: Date.now(),
-        };
-
-        set((state) => ({
-          referrals: [...state.referrals, referral],
-        }));
-      },
-
-      completeReferral: (referralId) => {
-        set((state) => ({
-          referrals: state.referrals.map((r) =>
-            r.id === referralId
-              ? { ...r, status: "completed" as const, completedAt: Date.now() }
-              : r
-          ),
-          freeMonthsEarned: state.freeMonthsEarned + 1,
-        }));
       },
 
       getNextMilestone: () => {

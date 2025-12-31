@@ -271,60 +271,7 @@ CREATE TABLE milestones (
 );
 
 -- =============================================
--- 12. REFERRALS TABLE
--- =============================================
-CREATE TABLE referrals (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-
-  -- Referrer (existing user)
-  referrer_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  referral_code TEXT UNIQUE NOT NULL,
-
-  -- Referred user
-  referred_email TEXT,
-  referred_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
-
-  -- Status
-  status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'signed_up', 'subscribed', 'completed', 'expired')),
-
-  -- Rewards
-  referrer_reward_type TEXT CHECK (referrer_reward_type IN ('free_month', 'discount', 'credits')),
-  referrer_reward_amount DECIMAL(10,2),
-  referrer_reward_claimed BOOLEAN DEFAULT FALSE,
-
-  referred_reward_type TEXT CHECK (referred_reward_type IN ('free_trial', 'discount', 'credits')),
-  referred_reward_amount DECIMAL(10,2),
-  referred_reward_claimed BOOLEAN DEFAULT FALSE,
-
-  -- Dates
-  signed_up_at TIMESTAMPTZ,
-  subscribed_at TIMESTAMPTZ,
-  completed_at TIMESTAMPTZ,
-  expires_at TIMESTAMPTZ,
-
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- =============================================
--- 13. REFERRAL REWARDS TABLE (Track earned rewards)
--- =============================================
-CREATE TABLE referral_rewards (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
-  referral_id UUID REFERENCES referrals(id) ON DELETE CASCADE,
-
-  reward_type TEXT NOT NULL CHECK (reward_type IN ('free_month', 'discount', 'credits', 'extended_trial')),
-  reward_value DECIMAL(10,2),
-
-  status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'applied', 'expired')),
-  applied_at TIMESTAMPTZ,
-  expires_at TIMESTAMPTZ,
-
-  created_at TIMESTAMPTZ DEFAULT NOW()
-);
-
--- =============================================
--- 14. NOTIFICATIONS TABLE
+-- 12. NOTIFICATIONS TABLE
 -- =============================================
 CREATE TABLE notifications (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -337,7 +284,6 @@ CREATE TABLE notifications (
     'milestone_achieved', 'milestone_reminder',
     'weekly_insights', 'monthly_summary',
     'subscription_expiring', 'subscription_expired',
-    'referral_signed_up', 'referral_converted',
     'welcome', 'winback', 'feature_announcement',
     'tips_and_tricks'
   )),
@@ -360,7 +306,7 @@ CREATE TABLE notifications (
 );
 
 -- =============================================
--- 15. NOTIFICATION SETTINGS TABLE
+-- 13. NOTIFICATION SETTINGS TABLE
 -- =============================================
 CREATE TABLE notification_settings (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -375,7 +321,6 @@ CREATE TABLE notification_settings (
   milestone_alerts BOOLEAN DEFAULT TRUE,
   weekly_insights BOOLEAN DEFAULT TRUE,
   subscription_alerts BOOLEAN DEFAULT TRUE,
-  referral_updates BOOLEAN DEFAULT TRUE,
   marketing_updates BOOLEAN DEFAULT FALSE,
 
   -- Time preferences
@@ -395,7 +340,7 @@ CREATE TABLE notification_settings (
 );
 
 -- =============================================
--- 16. DAILY PROMPTS TABLE
+-- 14. DAILY PROMPTS TABLE
 -- =============================================
 CREATE TABLE daily_prompts (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -413,7 +358,7 @@ CREATE TABLE daily_prompts (
 );
 
 -- =============================================
--- 17. INSIGHTS / ANALYTICS TABLE
+-- 15. INSIGHTS / ANALYTICS TABLE
 -- =============================================
 CREATE TABLE user_insights (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -456,7 +401,7 @@ CREATE TABLE user_insights (
 );
 
 -- =============================================
--- 18. VOICE RECORDINGS TABLE (Media Storage)
+-- 16. VOICE RECORDINGS TABLE (Media Storage)
 -- =============================================
 CREATE TABLE voice_recordings (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -483,7 +428,7 @@ CREATE TABLE voice_recordings (
 );
 
 -- =============================================
--- 19. EXPORT HISTORY TABLE
+-- 17. EXPORT HISTORY TABLE
 -- =============================================
 CREATE TABLE export_history (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -508,7 +453,7 @@ CREATE TABLE export_history (
 );
 
 -- =============================================
--- 20. FEEDBACK TABLE
+-- 18. FEEDBACK TABLE
 -- =============================================
 CREATE TABLE feedback (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -532,7 +477,7 @@ CREATE TABLE feedback (
 );
 
 -- =============================================
--- 21. APP ANALYTICS TABLE (Usage Tracking)
+-- 19. APP ANALYTICS TABLE (Usage Tracking)
 -- =============================================
 CREATE TABLE app_analytics (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -582,12 +527,6 @@ CREATE INDEX idx_subscriptions_expires ON subscriptions(expires_at);
 CREATE INDEX idx_subscription_history_user ON subscription_history(user_id);
 CREATE INDEX idx_subscription_history_sub ON subscription_history(subscription_id);
 
--- Referrals
-CREATE INDEX idx_referrals_referrer ON referrals(referrer_user_id);
-CREATE INDEX idx_referrals_code ON referrals(referral_code);
-CREATE INDEX idx_referrals_referred_user ON referrals(referred_user_id);
-CREATE INDEX idx_referrals_status ON referrals(status);
-
 -- Notifications
 CREATE INDEX idx_notifications_user ON notifications(user_id);
 CREATE INDEX idx_notifications_unread ON notifications(user_id, is_read) WHERE is_read = FALSE;
@@ -627,8 +566,6 @@ ALTER TABLE dump_transforms ENABLE ROW LEVEL SECURITY;
 ALTER TABLE dump_rewrites ENABLE ROW LEVEL SECURITY;
 ALTER TABLE streaks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE milestones ENABLE ROW LEVEL SECURITY;
-ALTER TABLE referrals ENABLE ROW LEVEL SECURITY;
-ALTER TABLE referral_rewards ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notifications ENABLE ROW LEVEL SECURITY;
 ALTER TABLE notification_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE daily_prompts ENABLE ROW LEVEL SECURITY;
@@ -673,13 +610,6 @@ CREATE POLICY "Users can manage own streaks" ON streaks FOR ALL USING (auth.uid(
 
 -- Milestones
 CREATE POLICY "Users can manage own milestones" ON milestones FOR ALL USING (auth.uid() = user_id);
-
--- Referrals (can see referrals they created OR where they are referred)
-CREATE POLICY "Users can view own referrals" ON referrals FOR SELECT USING (auth.uid() = referrer_user_id OR auth.uid() = referred_user_id);
-CREATE POLICY "Users can create referrals" ON referrals FOR INSERT WITH CHECK (auth.uid() = referrer_user_id);
-
--- Referral Rewards
-CREATE POLICY "Users can view own rewards" ON referral_rewards FOR SELECT USING (auth.uid() = user_id);
 
 -- Notifications
 CREATE POLICY "Users can manage own notifications" ON notifications FOR ALL USING (auth.uid() = user_id);
@@ -791,13 +721,6 @@ CREATE TRIGGER check_monthly_reset BEFORE UPDATE ON usage_limits FOR EACH ROW EX
 --    - Public: No
 --    - File size limit: 100MB
 -- =============================================
-
--- =============================================
--- INITIAL DATA / SEED DATA
--- =============================================
-
--- You can add any initial/seed data here if needed
--- Example: default folders, system notifications, etc.
 
 -- =============================================
 -- END OF SCHEMA
